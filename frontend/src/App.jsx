@@ -1,122 +1,461 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+import { useState } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  NavLink,
+  useLocation
+} from "react-router-dom";
+
+import "./App.css";
+
+const meetings = [
+  {
+    title: "Project Planning Meeting",
+    date: "Today, 10:30 AM",
+    duration: "45 min",
+    tasks: 4,
+    status: "Completed"
+  },
+  {
+    title: "UI Design Discussion",
+    date: "Yesterday, 2:00 PM",
+    duration: "32 min",
+    tasks: 3,
+    status: "Completed"
+  },
+  {
+    title: "Development Sprint Review",
+    date: "Dec 10, 11:00 AM",
+    duration: "50 min",
+    tasks: 6,
+    status: "Completed"
+  }
+];
+
+const initialTasks = [
+  { id: 1, title: "Fix login authentication bug", owner: "Alex", due: "Today", done: false },
+  { id: 2, title: "Update dashboard UI", owner: "Sarah", due: "Tomorrow", done: false },
+  { id: 3, title: "Prepare project documentation", owner: "John", due: "Dec 15", done: true },
+  { id: 4, title: "Review database schema", owner: "Alex", due: "Dec 16", done: false }
+];
+
+function Sidebar() {
+  const links = [
+    { to: "/", icon: "⌂", label: "Dashboard", end: true },
+    { to: "/meetings", icon: "▤", label: "Meetings" },
+    { to: "/upload", icon: "↑", label: "Upload Meeting" },
+    { to: "/tasks", icon: "☑", label: "My Tasks" },
+    { to: "/analytics", icon: "▥", label: "Analytics" }
+  ];
+
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-icon">M</div>
+        <div>
+          <h2>MeetMind<span> AI</span></h2>
+          <small>Meeting intelligence</small>
+        </div>
+      </div>
+
+      <p className="nav-heading">WORKSPACE</p>
+
+      <nav>
+        {links.map((link) => (
+          <NavLink
+            key={link.to}
+            to={link.to}
+            end={link.end}
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }
+          >
+            <span className="nav-icon">{link.icon}</span>
+            {link.label}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="sidebar-bottom">
+        <NavLink to="/settings" className="nav-link">
+          <span className="nav-icon">⚙</span>
+          Settings
+        </NavLink>
+
+        <div className="profile">
+          <div className="avatar">A</div>
+          <div>
+            <strong>My Workspace</strong>
+            <small>Personal account</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function Header() {
+  const location = useLocation();
+
+  const titles = {
+    "/": "Dashboard",
+    "/meetings": "Meetings",
+    "/upload": "Upload Meeting",
+    "/tasks": "My Tasks",
+    "/analytics": "Analytics",
+    "/settings": "Settings"
+  };
+
+  return (
+    <header className="topbar">
+      <div>
+        <p className="breadcrumb">WORKSPACE / {titles[location.pathname]}</p>
+        <h2>{titles[location.pathname] || "MeetMind AI"}</h2>
+      </div>
+
+      <div className="header-right">
+        <div className="notification">♧</div>
+        <div className="avatar">A</div>
+      </div>
+    </header>
+  );
+}
+
+function StatCard({ icon, label, value, note }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-top">
+        <span>{label}</span>
+        <span className="stat-icon">{icon}</span>
+      </div>
+      <h2>{value}</h2>
+      <p>{note}</p>
+    </div>
+  );
+}
+
+function Dashboard() {
+  return (
+    <>
+      <section className="welcome">
+        <div>
+          <span className="eyebrow">YOUR WORKSPACE</span>
+          <h1>Good morning! 👋</h1>
+          <p>Turn your conversations into meaningful actions.</p>
+        </div>
+        <NavLink to="/upload" className="primary-btn">
+          + Upload meeting
+        </NavLink>
+      </section>
+
+      <section className="stats-grid">
+        <StatCard
+          icon="▤"
+          label="Total Meetings"
+          value="12"
+          note="Meetings in your workspace"
+        />
+        <StatCard
+          icon="◷"
+          label="Hours Recorded"
+          value="8.5"
+          note="Total meeting duration"
+        />
+        <StatCard
+          icon="☑"
+          label="Action Items"
+          value="24"
+          note="Tasks extracted"
+        />
+        <StatCard
+          icon="✓"
+          label="Completed Tasks"
+          value="18"
+          note="75% completion rate"
+        />
+      </section>
+
+      <section className="content-grid">
+        <div className="panel meetings-panel">
+          <div className="panel-heading">
+            <div>
+              <h3>Recent Meetings</h3>
+              <p>Your latest meeting activity</p>
+            </div>
+            <NavLink to="/meetings" className="text-link">
+              View all →
+            </NavLink>
+          </div>
+
+          {meetings.map((meeting, index) => (
+            <div className="meeting-row" key={meeting.title}>
+              <div className="meeting-icon">▤</div>
+              <div className="meeting-info">
+                <strong>{meeting.title}</strong>
+                <small>{meeting.date} · {meeting.duration}</small>
+              </div>
+              <span className="status">{meeting.status}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="panel">
+          <div className="panel-heading">
+            <div>
+              <h3>Task Overview</h3>
+              <p>Current progress</p>
+            </div>
+          </div>
+
+          <div className="progress-circle">
+            <div className="circle-inner">
+              <strong>75%</strong>
+              <small>Completed</small>
+            </div>
+          </div>
+
+          <div className="legend">
+            <span><i className="dot purple"></i> Completed</span>
+            <span><i className="dot grey"></i> Pending</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel activity-panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Quick Actions</h3>
+            <p>What would you like to do today?</p>
+          </div>
+        </div>
+
+        <div className="quick-grid">
+          <NavLink to="/upload" className="quick-card">
+            <span>↑</span>
+            <strong>Upload a meeting</strong>
+            <small>Process a new recording</small>
+          </NavLink>
+
+          <NavLink to="/meetings" className="quick-card">
+            <span>▤</span>
+            <strong>View meetings</strong>
+            <small>Explore your history</small>
+          </NavLink>
+
+          <NavLink to="/tasks" className="quick-card">
+            <span>☑</span>
+            <strong>Manage tasks</strong>
+            <small>Track your action items</small>
+          </NavLink>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Meetings() {
+  return (
+    <section className="panel page-panel">
+      <div className="panel-heading">
+        <div>
+          <h3>All Meetings</h3>
+          <p>Your recorded meeting history</p>
+        </div>
+        <NavLink to="/upload" className="primary-btn">+ New Meeting</NavLink>
+      </div>
+
+      {meetings.map((meeting) => (
+        <div className="meeting-row" key={meeting.title}>
+          <div className="meeting-icon">▤</div>
+          <div className="meeting-info">
+            <strong>{meeting.title}</strong>
+            <small>{meeting.date} · {meeting.duration}</small>
+          </div>
+          <span className="status">{meeting.tasks} action items</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function UploadMeeting() {
+  const [file, setFile] = useState(null);
+
+  return (
+    <section className="panel upload-panel">
+      <div className="panel-heading">
+        <div>
+          <h3>Upload a Meeting</h3>
+          <p>Start turning your conversations into actions.</p>
+        </div>
+      </div>
+
+      <label className="upload-zone">
+        <input
+          type="file"
+          accept="audio/*,.mp3,.wav,.m4a,.webm"
+          onChange={(event) => setFile(event.target.files[0])}
+        />
+
+        <div className="upload-icon">↑</div>
+        <h3>{file ? file.name : "Drop your audio file here"}</h3>
+        <p>Or click to browse your device</p>
+        <span className="file-types">MP3 · WAV · M4A · WEBM</span>
+      </label>
+
+      <p className="upload-note">
+        Your recording will be processed to generate transcripts,
+        summaries and actionable tasks.
+      </p>
+
+      <button
+        className="primary-btn"
+        disabled={!file}
+        onClick={() => alert("Audio upload integration is coming in Day 3!")}
+      >
+        Continue
+      </button>
+    </section>
+  );
+}
+
+function Tasks() {
+  const [tasks, setTasks] = useState(initialTasks);
+
+  function toggleTask(id) {
+    setTasks((previous) =>
+      previous.map((task) =>
+        task.id === id ? { ...task, done: !task.done } : task
+      )
+    );
+  }
+
+  return (
+    <section className="panel page-panel">
+      <div className="panel-heading">
+        <div>
+          <h3>Action Items</h3>
+          <p>Track tasks extracted from your meetings</p>
+        </div>
+        <span className="status">
+          {tasks.filter((task) => task.done).length}/{tasks.length} completed
+        </span>
+      </div>
+
+      {tasks.map((task) => (
+        <label className="task-row" key={task.id}>
+          <input
+            type="checkbox"
+            checked={task.done}
+            onChange={() => toggleTask(task.id)}
+          />
+          <span className={task.done ? "task-done" : ""}>
+            <strong>{task.title}</strong>
+            <small>{task.owner} · Due {task.due}</small>
+          </span>
+          <span className="task-state">
+            {task.done ? "Completed" : "Pending"}
+          </span>
+        </label>
+      ))}
+    </section>
+  );
+}
+
+function Analytics() {
+  const bars = [
+    { day: "Mon", height: 40 },
+    { day: "Tue", height: 70 },
+    { day: "Wed", height: 55 },
+    { day: "Thu", height: 90 },
+    { day: "Fri", height: 65 },
+    { day: "Sat", height: 35 },
+    { day: "Sun", height: 50 }
+  ];
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+      <section className="stats-grid">
+        <StatCard icon="▤" label="Meetings" value="12" note="Total recorded" />
+        <StatCard icon="◷" label="Meeting Hours" value="8.5" note="Hours recorded" />
+        <StatCard icon="☑" label="Tasks Created" value="24" note="Action items" />
+        <StatCard icon="✓" label="Completion" value="75%" note="Task completion rate" />
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <section className="panel chart-panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Weekly Meeting Activity</h3>
+            <p>Illustrative sample statistics</p>
+          </div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
+
+        <div className="bar-chart">
+          {bars.map((bar) => (
+            <div className="bar-column" key={bar.day}>
+              <div className="bar" style={{ height: `${bar.height}%` }}></div>
+              <small>{bar.day}</small>
+            </div>
+          ))}
         </div>
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
     </>
-  )
+  );
 }
 
-export default App
+function Settings() {
+  return (
+    <section className="panel page-panel">
+      <h3>Workspace Settings</h3>
+      <p className="muted">Manage your MeetMind AI preferences.</p>
+
+      <div className="setting-row">
+        <div>
+          <strong>Workspace name</strong>
+          <small>Personal workspace</small>
+        </div>
+        <span className="status">My Workspace</span>
+      </div>
+
+      <div className="setting-row">
+        <div>
+          <strong>Application version</strong>
+          <small>Current development version</small>
+        </div>
+        <span>1.0.0</span>
+      </div>
+    </section>
+  );
+}
+
+function AppLayout() {
+  return (
+    <div className="app-layout">
+      <Sidebar />
+
+      <main className="main-area">
+        <Header />
+        <div className="page-content">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/meetings" element={<Meetings />} />
+            <Route path="/upload" element={<UploadMeeting />} />
+            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/settings" element={<Settings />} />
+          </Routes>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppLayout />
+    </BrowserRouter>
+  );
+}
