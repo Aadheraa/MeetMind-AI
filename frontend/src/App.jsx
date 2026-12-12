@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -136,13 +135,37 @@ function StatCard({ icon, label, value, note }) {
   );
 }
 
+const getGreeting = () => {
+  const hour = new Date().getHours();
+
+  if (hour >= 5 && hour < 12) {
+    return "Good morning";
+  } else if (hour >= 12 && hour < 17) {
+    return "Good afternoon";
+  } else if (hour >= 17 && hour < 21) {
+    return "Good evening";
+  } else {
+    return "Good night";
+  }
+};
+
 function Dashboard() {
+  const [greeting, setGreeting] = useState(getGreeting());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setGreeting(getGreeting());
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <>
       <section className="welcome">
         <div>
           <span className="eyebrow">YOUR WORKSPACE</span>
-          <h1>Good morning! 👋</h1>
+          <h1>{greeting}! 👋</h1>
           <p>Turn your conversations into meaningful actions.</p>
         </div>
         <NavLink to="/upload" className="primary-btn">
