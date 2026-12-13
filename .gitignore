@@ -27,3 +27,14 @@ Thumbs.db
 
 # Uploaded files
 uploads/
+
+# Uploaded meeting recordings
+backend/uploads/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+
+# Environment variables
+.env

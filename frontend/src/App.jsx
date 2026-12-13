@@ -303,11 +303,90 @@ function Meetings() {
   );
 }
 
+
 function UploadMeeting() {
   const [file, setFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const handleUpload = async () => {
+    if (!file) return;
+
+    setUploading(true);
+    setMessage("");
+    setError("");
+
+    try {
+      // Create form data
+      const formData = new FormData();
+      formData.append("file", file);
+
+      // Send audio file to FastAPI
+      const response = await fetch(
+        "http://localhost:8000/api/meetings/upload",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Upload failed.");
+      }
+
+      setMessage(data.message);
+      setFile(null);
+
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleFileChange = (event) => {
+    const selectedFile = event.target.files[0];
+
+    setMessage("");
+    setError("");
+
+    if (!selectedFile) {
+      setFile(null);
+      return;
+    }
+
+    const allowedExtensions = [
+  ".mp3", ".wav", ".m4a", ".webm",
+  ".mp4", ".mov", ".mkv"
+];
+    const extension = selectedFile.name
+      .substring(selectedFile.name.lastIndexOf("."))
+      .toLowerCase();
+
+    if (!allowedExtensions.includes(extension)) {
+      setFile(null);
+      setError("Please select an MP3, WAV, M4A, WEBM, MP4, MOV or MKV file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (selectedFile.size > 100 * 1024 * 1024) {
+      setFile(null);
+      setError("File size must be less than 100 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setFile(selectedFile);
+  };
 
   return (
     <section className="panel upload-panel">
+
       <div className="panel-heading">
         <div>
           <h3>Upload a Meeting</h3>
@@ -318,14 +397,22 @@ function UploadMeeting() {
       <label className="upload-zone">
         <input
           type="file"
-          accept="audio/*,.mp3,.wav,.m4a,.webm"
-          onChange={(event) => setFile(event.target.files[0])}
+          accept="audio/*,video/mp4,video/quicktime,video/x-matroska,.mp3,.wav,.m4a,.webm,.mp4,.mov,.mkv"
+          onChange={handleFileChange}
+          disabled={uploading}
         />
 
         <div className="upload-icon">↑</div>
-        <h3>{file ? file.name : "Drop your audio file here"}</h3>
+
+        <h3>
+          {file ? file.name : "Drop your audio file here"}
+        </h3>
+
         <p>Or click to browse your device</p>
-        <span className="file-types">MP3 · WAV · M4A · WEBM</span>
+
+        <span className="file-types">
+          MP3 · WAV · M4A · WEBM · MP4 · MOV · MKV
+        </span>
       </label>
 
       <p className="upload-note">
@@ -333,16 +420,30 @@ function UploadMeeting() {
         summaries and actionable tasks.
       </p>
 
+      {message && (
+        <p className="success-message">
+          ✓ {message}
+        </p>
+      )}
+
+      {error && (
+        <p className="error-message">
+          ✕ {error}
+        </p>
+      )}
+
       <button
         className="primary-btn"
-        disabled={!file}
-        onClick={() => alert("Audio upload integration is coming in Day 3!")}
+        disabled={!file || uploading}
+        onClick={handleUpload}
       >
-        Continue
+        {uploading ? "Uploading..." : "Continue"}
       </button>
+
     </section>
   );
 }
+
 
 function Tasks() {
   const [tasks, setTasks] = useState(initialTasks);
