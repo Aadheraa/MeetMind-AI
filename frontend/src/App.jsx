@@ -303,12 +303,15 @@ function Meetings() {
   );
 }
 
-
 function UploadMeeting() {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [processing, setProcessing] = useState(false);
+
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [language, setLanguage] = useState("");
 
   const handleUpload = async () => {
     if (!file) return;
@@ -316,14 +319,15 @@ function UploadMeeting() {
     setUploading(true);
     setMessage("");
     setError("");
+    setTranscript("");
+    setLanguage("");
 
     try {
-      // Create form data
+      // STEP 1: Upload audio/video
       const formData = new FormData();
       formData.append("file", file);
 
-      // Send audio file to FastAPI
-      const response = await fetch(
+      const uploadResponse = await fetch(
         "http://localhost:8000/api/meetings/upload",
         {
           method: "POST",
@@ -331,13 +335,42 @@ function UploadMeeting() {
         }
       );
 
-      const data = await response.json();
+      const uploadData = await uploadResponse.json();
 
-      if (!response.ok) {
-        throw new Error(data.detail || "Upload failed.");
+      if (!uploadResponse.ok) {
+        throw new Error(
+          uploadData.detail || "Upload failed."
+        );
       }
 
-      setMessage(data.message);
+      setMessage("Upload successful! Starting transcription...");
+
+      // STEP 2: Transcribe uploaded recording
+      setUploading(false);
+      setProcessing(true);
+
+      const storedFilename = uploadData.stored_filename;
+
+      const transcriptResponse = await fetch(
+        `http://localhost:8000/api/meetings/transcribe/${encodeURIComponent(storedFilename)}`,
+        {
+          method: "POST",
+        }
+      );
+
+      const transcriptData = await transcriptResponse.json();
+
+      if (!transcriptResponse.ok) {
+        throw new Error(
+          transcriptData.detail || "Transcription failed."
+        );
+      }
+
+      // STEP 3: Display transcript
+      setTranscript(transcriptData.transcript);
+      setLanguage(transcriptData.language);
+
+      setMessage("Meeting transcription completed successfully!");
       setFile(null);
 
     } catch (err) {
@@ -345,6 +378,7 @@ function UploadMeeting() {
 
     } finally {
       setUploading(false);
+      setProcessing(false);
     }
   };
 
@@ -353,6 +387,8 @@ function UploadMeeting() {
 
     setMessage("");
     setError("");
+    setTranscript("");
+    setLanguage("");
 
     if (!selectedFile) {
       setFile(null);
@@ -360,16 +396,17 @@ function UploadMeeting() {
     }
 
     const allowedExtensions = [
-  ".mp3", ".wav", ".m4a", ".webm",
-  ".mp4", ".mov", ".mkv"
-];
+      ".mp3", ".wav", ".m4a", ".webm",
+      ".mp4", ".mov", ".mkv"
+    ];
+
     const extension = selectedFile.name
       .substring(selectedFile.name.lastIndexOf("."))
       .toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
       setFile(null);
-      setError("Please select an MP3, WAV, M4A, WEBM, MP4, MOV or MKV file.");
+      setError("Please select a supported audio or video file.");
       event.target.value = "";
       return;
     }
@@ -399,13 +436,13 @@ function UploadMeeting() {
           type="file"
           accept="audio/*,video/mp4,video/quicktime,video/x-matroska,.mp3,.wav,.m4a,.webm,.mp4,.mov,.mkv"
           onChange={handleFileChange}
-          disabled={uploading}
+          disabled={uploading || processing}
         />
 
         <div className="upload-icon">↑</div>
 
         <h3>
-          {file ? file.name : "Drop your audio file here"}
+          {file ? file.name : "Drop your audio or video file here"}
         </h3>
 
         <p>Or click to browse your device</p>
@@ -419,6 +456,18 @@ function UploadMeeting() {
         Your recording will be processed to generate transcripts,
         summaries and actionable tasks.
       </p>
+
+      {uploading && (
+        <p className="upload-note">
+          Uploading your meeting...
+        </p>
+      )}
+
+      {processing && (
+        <p className="upload-note">
+          AI is transcribing your meeting. Please wait...
+        </p>
+      )}
 
       {message && (
         <p className="success-message">
@@ -434,16 +483,40 @@ function UploadMeeting() {
 
       <button
         className="primary-btn"
-        disabled={!file || uploading}
+        disabled={!file || uploading || processing}
         onClick={handleUpload}
       >
-        {uploading ? "Uploading..." : "Continue"}
+        {uploading
+          ? "Uploading..."
+          : processing
+          ? "Transcribing..."
+          : "Upload & Transcribe"}
       </button>
+
+      {transcript && (
+        <div className="transcript-section">
+
+          <div className="panel-heading">
+            <div>
+              <h3>Meeting Transcript</h3>
+              <p>Generated using Whisper AI</p>
+            </div>
+          </div>
+
+          <p>
+            <strong>Detected Language:</strong> {language}
+          </p>
+
+          <div className="transcript-content">
+            {transcript}
+          </div>
+
+        </div>
+      )}
 
     </section>
   );
 }
-
 
 function Tasks() {
   const [tasks, setTasks] = useState(initialTasks);

@@ -6,6 +6,15 @@ from uuid import uuid4
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 from fastapi import Path as APIPath
+from datetime import datetime, timezone
+
+from database import (
+    init_db,
+    create_meeting,
+    update_meeting_transcript,
+    get_meeting,
+    get_all_meetings
+)
 
 # Create FastAPI application
 app = FastAPI(
@@ -13,6 +22,9 @@ app = FastAPI(
     description="Intelligent Meeting-to-Execution Platform",
     version="1.0.0"
 )
+
+# Initialize database when backend starts
+init_db()
 
 # Allow React frontend to communicate with backend
 app.add_middleware(
