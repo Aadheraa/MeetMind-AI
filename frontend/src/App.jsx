@@ -349,10 +349,10 @@ function UploadMeeting() {
       setUploading(false);
       setProcessing(true);
 
-      const storedFilename = uploadData.stored_filename;
+      const meetingId = uploadData.meeting_id;
 
       const transcriptResponse = await fetch(
-        `http://localhost:8000/api/meetings/transcribe/${encodeURIComponent(storedFilename)}`,
+        `http://localhost:8000/api/meetings/transcribe/${encodeURIComponent(meetingId)}`,
         {
           method: "POST",
         }

@@ -75,21 +75,20 @@ MAX_FILE_SIZE = 100 * 1024 * 1024  # 100 MB
 @app.post("/api/meetings/upload")
 async def upload_meeting(file: UploadFile = File(...)):
 
-    # 1. Check the file extension
-    original_filename = file.filename or "audio"
+    original_filename = file.filename or "meeting"
     extension = Path(original_filename).suffix.lower()
 
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported audio format. Use MP3, WAV, M4A or WEBM."
+            detail="Unsupported audio or video format."
         )
 
-    # 2. Generate a unique filename
+    # Generate unique IDs and filenames
+    meeting_id = uuid4().hex
     stored_filename = f"{uuid4().hex}{extension}"
     file_path = UPLOAD_DIR / stored_filename
 
-    # 3. Save the file in chunks and enforce the size limit
     total_size = 0
 
     try:
@@ -105,7 +104,7 @@ async def upload_meeting(file: UploadFile = File(...)):
                 if total_size > MAX_FILE_SIZE:
                     raise HTTPException(
                         status_code=413,
-                        detail="File is too large. Maximum size is 100 MB."
+                        detail="File size exceeds 100 MB."
                     )
 
                 buffer.write(chunk)
@@ -113,8 +112,34 @@ async def upload_meeting(file: UploadFile = File(...)):
         if total_size == 0:
             raise HTTPException(
                 status_code=400,
-                detail="The uploaded file is empty."
+                detail="Uploaded file is empty."
             )
+
+        # Determine audio or video
+        media_type = (
+            "video" if extension in VIDEO_EXTENSIONS
+            else "audio"
+        )
+
+        # Save meeting details in SQLite
+        create_meeting(
+            meeting_id=meeting_id,
+            filename=original_filename,
+            stored_filename=stored_filename,
+            media_type=media_type,
+            file_size=total_size,
+            created_at=datetime.now(timezone.utc).isoformat()
+        )
+
+        return {
+            "message": "Meeting uploaded successfully!",
+            "meeting_id": meeting_id,
+            "filename": original_filename,
+            "stored_filename": stored_filename,
+            "media_type": media_type,
+            "file_size": total_size,
+            "status": "uploaded"
+        }
 
     except HTTPException:
         if file_path.exists():
@@ -127,21 +152,11 @@ async def upload_meeting(file: UploadFile = File(...)):
 
         raise HTTPException(
             status_code=500,
-            detail="Could not save the uploaded file."
+            detail="Could not save meeting."
         )
 
     finally:
         await file.close()
-
-    # 4. Return the upload details
-    return {
-        "message": "Meeting audio uploaded successfully!",
-        "meeting_id": uuid4().hex,
-        "filename": original_filename,
-        "stored_filename": stored_filename,
-        "file_size": total_size,
-        "status": "uploaded"
-    }
 
 def extract_audio_from_video(video_path: Path) -> Path:
 
@@ -199,44 +214,39 @@ def get_whisper_model():
     return whisper_model
 
 
+@app.post("/api/meetings/transcribe/{meeting_id}")
+def transcribe_meeting(meeting_id: str):
 
-@app.post("/api/meetings/transcribe/{filename}")
-def transcribe_meeting(filename: str):
+    # Retrieve meeting from database
+    meeting = get_meeting(meeting_id)
 
-    # Validate filename
-    if Path(filename).name != filename:
+    if not meeting:
         raise HTTPException(
-            status_code=400,
-            detail="Invalid filename."
+            status_code=404,
+            detail="Meeting not found."
         )
 
+    filename = meeting["stored_filename"]
     extension = Path(filename).suffix.lower()
-
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported media format."
-        )
-
     file_path = UPLOAD_DIR / filename
 
     if not file_path.is_file():
         raise HTTPException(
             status_code=404,
-            detail="Media file not found."
+            detail="Meeting file not found."
         )
 
     extracted_audio = None
 
     try:
-        # Extract audio if uploaded file is a video
+        # Extract audio if the recording is a video
         if extension in VIDEO_EXTENSIONS:
             extracted_audio = extract_audio_from_video(file_path)
             audio_path = extracted_audio
         else:
             audio_path = file_path
 
-        # Load Whisper
+        # Load Whisper model
         model = get_whisper_model()
 
         segments, info = model.transcribe(
@@ -258,13 +268,18 @@ def transcribe_meeting(filename: str):
                 detail="No speech detected in the recording."
             )
 
+        # Update transcript in SQLite
+        update_meeting_transcript(
+            meeting_id=meeting_id,
+            transcript=transcript,
+            language=info.language
+        )
+
         return {
             "message": "Transcription completed successfully!",
-            "filename": filename,
-            "media_type": (
-                "video" if extension in VIDEO_EXTENSIONS
-                else "audio"
-            ),
+            "meeting_id": meeting_id,
+            "filename": meeting["filename"],
+            "media_type": meeting["media_type"],
             "language": info.language,
             "language_probability": round(
                 info.language_probability, 3
@@ -289,6 +304,32 @@ def transcribe_meeting(filename: str):
         )
 
     finally:
-        # Remove temporary extracted WAV
         if extracted_audio and extracted_audio.exists():
             extracted_audio.unlink()
+
+
+# Get all saved meetings
+@app.get("/api/meetings")
+def list_meetings():
+
+    meetings = get_all_meetings()
+
+    return {
+        "total_meetings": len(meetings),
+        "meetings": meetings
+    }
+
+
+# Get one meeting using its ID
+@app.get("/api/meetings/{meeting_id}")
+def get_meeting_details(meeting_id: str):
+
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found."
+        )
+
+    return meeting
