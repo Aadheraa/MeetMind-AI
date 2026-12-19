@@ -6,6 +6,7 @@ import {
   NavLink,
   useLocation
 } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import "./App.css";
 
@@ -278,7 +279,84 @@ function Dashboard() {
   );
 }
 
+
 function Meetings() {
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [mediaFilter, setMediaFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
+
+  const fetchMeetings = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        "http://localhost:8000/api/meetings"
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch meetings.");
+      }
+
+      const data = await response.json();
+      setMeetings(data.meetings || []);
+
+    } catch (err) {
+      setError(err.message);
+
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMeetings();
+  }, []);
+
+  const filteredMeetings = meetings
+  .filter((meeting) =>
+    meeting.filename.toLowerCase().includes(search.toLowerCase())
+  )
+  .filter((meeting) =>
+    mediaFilter === "all"
+      ? true
+      : meeting.media_type === mediaFilter
+  )
+  .sort((a, b) => {
+    const dateA = new Date(a.created_at).getTime();
+    const dateB = new Date(b.created_at).getTime();
+
+    return sortOrder === "newest"
+      ? dateB - dateA
+      : dateA - dateB;
+  });
+  const totalMeetings = meetings.length;
+
+  const transcribedMeetings = meetings.filter(
+    (meeting) => meeting.status === "transcribed"
+  ).length;
+
+  const audioMeetings = meetings.filter(
+    (meeting) => meeting.media_type === "audio"
+  ).length;
+
+  const videoMeetings = meetings.filter(
+    (meeting) => meeting.media_type === "video"
+  ).length;
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleString();
+  };
+
+  const formatFileSize = (bytes) => {
+  if (!bytes) return "0 MB";
+
+  return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+};
+
   return (
     <section className="panel page-panel">
       <div className="panel-heading">
@@ -286,19 +364,198 @@ function Meetings() {
           <h3>All Meetings</h3>
           <p>Your recorded meeting history</p>
         </div>
-        <NavLink to="/upload" className="primary-btn">+ New Meeting</NavLink>
+
+        <div className="meeting-actions">
+        <button
+          className="refresh-btn"
+          onClick={fetchMeetings}
+          disabled={loading}>
+          {loading ? "Refreshing..." : "↻ Refresh"}
+        </button>
+
+        <NavLink to="/upload" className="primary-btn">
+          + New Meeting
+        </NavLink>
+        </div>
+      </div>  
+
+        <div className="meeting-stats">
+
+        <div className="stat-card">
+          <span>Total Meetings</span>
+          <h3>{totalMeetings}</h3>
+        </div>
+
+        <div className="stat-card">
+          <span>Transcribed</span>
+          <h3>{transcribedMeetings}</h3>
+        </div>
+
+        <div className="stat-card">
+          <span>Audio Meetings</span>
+          <h3>{audioMeetings}</h3>
+        </div>
+
+        <div className="stat-card">
+          <span>Video Meetings</span>
+          <h3>{videoMeetings}</h3>
+        </div>
+
       </div>
 
-      {meetings.map((meeting) => (
-        <div className="meeting-row" key={meeting.title}>
-          <div className="meeting-icon">▤</div>
-          <div className="meeting-info">
-            <strong>{meeting.title}</strong>
-            <small>{meeting.date} · {meeting.duration}</small>
+      <input
+        type="text"
+        placeholder="Search meetings..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="meeting-search"
+      />
+
+      <div className="meeting-controls">
+
+        <select
+          value={mediaFilter}
+          onChange={(e) => setMediaFilter(e.target.value)}>
+          <option value="all">All Media</option>
+          <option value="audio">Audio Only</option>
+          <option value="video">Video Only</option>
+        </select>
+
+        <select
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}>
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+        </select>
+
+      </div>
+
+      {loading && <p>Loading meetings...</p>}
+
+      {error && <p className="error-message">{error}</p>}
+
+      {!loading && !error && meetings.length === 0 && (
+        <p>No meetings uploaded yet. Upload your first meeting!</p>
+      )}
+
+      {!loading && !error && meetings.length > 0 &&
+        filteredMeetings.length === 0 && (
+          <p>No matching meetings found.</p>
+        )}
+
+      {!loading && !error && filteredMeetings.map((meeting) => (
+        <NavLink to={`/meetings/${meeting.id}`} className="meeting-row"key={meeting.id}>
+          <div className="meeting-icon">
+            {meeting.media_type === "video" ? "▶" : "▤"}
           </div>
-          <span className="status">{meeting.tasks} action items</span>
-        </div>
+
+          <div className="meeting-info">
+            <strong>{meeting.filename}</strong>
+            <small>
+              {formatDate(meeting.created_at)} ·{" "}
+              {meeting.media_type.toUpperCase()} ·{" "}
+              {formatFileSize(meeting.file_size)}
+            </small>
+          </div>
+
+          <span className="status">
+            {meeting.status === "transcribed"
+              ? "Transcribed"
+              : "Uploaded"}
+          </span>
+        </NavLink>
       ))}
+    </section>
+  );
+}
+
+
+function MeetingDetails() {
+  const { meetingId } = useParams();
+
+  const [meeting, setMeeting] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const fetchMeeting = async () => {
+      try {
+        const response = await fetch(
+          `http://localhost:8000/api/meetings/${encodeURIComponent(meetingId)}`
+        );
+
+        if (!response.ok) {
+          throw new Error("Could not load meeting details.");
+        }
+
+        const data = await response.json();
+        setMeeting(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMeeting();
+  }, [meetingId]);
+
+  if (loading) {
+    return <section className="panel page-panel">Loading meeting...</section>;
+  }
+
+  if (error) {
+    return <section className="panel page-panel error-message">{error}</section>;
+  }
+
+  if (!meeting) {
+    return <section className="panel page-panel">Meeting not found.</section>;
+  }
+
+  return (
+    <section className="panel page-panel">
+      <div className="panel-heading">
+        <div>
+          <h3>{meeting.filename}</h3>
+          <p>Meeting details and transcript</p>
+        </div>
+
+        <NavLink to="/meetings" className="primary-btn">
+          Back to Meetings
+        </NavLink>
+      </div>
+
+      <div className="meeting-details">
+        <div>
+          <strong>Media Type</strong>
+          <p>{meeting.media_type?.toUpperCase()}</p>
+        </div>
+
+        <div>
+          <strong>Status</strong>
+          <p>{meeting.status}</p>
+        </div>
+
+        <div>
+          <strong>Language</strong>
+          <p>{meeting.language || "Not detected yet"}</p>
+        </div>
+
+        <div>
+          <strong>Uploaded On</strong>
+          <p>{new Date(meeting.created_at).toLocaleString()}</p>
+        </div>
+      </div>
+
+      <div className="transcript-section">
+        <h3>Meeting Transcript</h3>
+
+        {meeting.transcript ? (
+          <p className="transcript-text">{meeting.transcript}</p>
+        ) : (
+          <p>No transcript is available for this meeting yet.</p>
+        )}
+      </div>
     </section>
   );
 }
@@ -642,6 +899,7 @@ function AppLayout() {
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/meetings/:meetingId" element={<MeetingDetails />}/>
           </Routes>
         </div>
       </main>
