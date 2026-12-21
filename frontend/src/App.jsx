@@ -476,6 +476,9 @@ function MeetingDetails() {
   const [meeting, setMeeting] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisLoading, setAnalysisLoading] = useState(true);
+  const [analysisError, setAnalysisError] = useState("");
 
   useEffect(() => {
     const fetchMeeting = async () => {
@@ -497,8 +500,33 @@ function MeetingDetails() {
       }
     };
 
+    const fetchAnalysis = async () => {
+      try {
+          setAnalysisLoading(true);
+          setAnalysisError("");
+
+          const response = await fetch(
+              `http://localhost:8000/api/meetings/${encodeURIComponent(meetingId)}/analysis`
+          );
+
+          if (!response.ok) {
+              throw new Error("Could not load meeting analysis.");
+          }
+
+          const data = await response.json();
+          setAnalysis(data.analysis);
+
+      } catch (err) {
+          setAnalysisError(err.message);
+      } finally {
+          setAnalysisLoading(false);
+      }
+    };
+
     fetchMeeting();
+    fetchAnalysis();
   }, [meetingId]);
+
 
   if (loading) {
     return <section className="panel page-panel">Loading meeting...</section>;
@@ -556,6 +584,54 @@ function MeetingDetails() {
           <p>No transcript is available for this meeting yet.</p>
         )}
       </div>
+      <section className="analysis-section">
+        <h2>✨ AI Meeting Insights</h2>
+
+        {analysisLoading && <p>Loading AI insights...</p>}
+
+        {analysisError && <p>{analysisError}</p>}
+
+        {analysis && (
+            <div className="analysis-content">
+
+                <div className="analysis-card">
+                    <h3>📝 Summary</h3>
+                    <p>{analysis.summary}</p>
+                </div>
+
+                <div className="analysis-card">
+                    <h3>💡 Key Points</h3>
+                    <ul>
+                        {analysis.key_points.map((point, index) => (
+                            <li key={index}>{point}</li>
+                        ))}
+                    </ul>
+                </div>
+
+                <div className="analysis-card">
+                    <h3>✅ Decisions</h3>
+                    <ul>
+                        {analysis.decisions.map((decision, index) => (
+                            <li key={index}>{decision}</li>
+                        ))}
+                    </ul>
+                </div>
+
+                <div className="analysis-card">
+                    <h3>📌 Action Items</h3>
+
+                    {analysis.action_items.map((item, index) => (
+                        <div className="action-item" key={index}>
+                            <p><strong>Task:</strong> {item.task}</p>
+                            <p><strong>Owner:</strong> {item.owner}</p>
+                            <p><strong>Deadline:</strong> {item.deadline || "Not specified"}</p>
+                        </div>
+                    ))}
+                </div>
+
+            </div>
+        )}
+    </section>
     </section>
   );
 }

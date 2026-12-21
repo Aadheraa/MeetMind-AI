@@ -1,6 +1,8 @@
-
 import sqlite3
 from pathlib import Path
+import json
+import uuid
+from datetime import datetime, timezone
 
 # Database file location
 BASE_DIR = Path(__file__).resolve().parent
@@ -36,6 +38,32 @@ def init_db():
             created_at TEXT NOT NULL
         )
     """)
+    
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS meeting_analysis (
+            meeting_id TEXT PRIMARY KEY,
+            summary TEXT NOT NULL,
+            key_points TEXT NOT NULL,
+            decisions TEXT NOT NULL,
+            action_items TEXT NOT NULL,
+            generated_at TEXT NOT NULL,
+            FOREIGN KEY (meeting_id) REFERENCES meetings(id)
+        )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS action_items (
+        task_id TEXT PRIMARY KEY,
+        meeting_id TEXT NOT NULL,
+        task TEXT NOT NULL,
+        owner TEXT DEFAULT 'Not specified',
+        deadline TEXT DEFAULT NULL,
+        status TEXT NOT NULL DEFAULT 'Pending',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (meeting_id) REFERENCES meetings(id)
+    )
+""")
 
     connection.commit()
     connection.close()
@@ -125,3 +153,128 @@ def get_all_meetings():
     connection.close()
 
     return [dict(meeting) for meeting in meetings]
+
+
+
+def save_meeting_analysis(meeting_id, analysis, generated_at):
+    connection = get_db_connection()
+
+    connection.execute("""
+        INSERT INTO meeting_analysis (
+            meeting_id,
+            summary,
+            key_points,
+            decisions,
+            action_items,
+            generated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+
+        ON CONFLICT(meeting_id) DO UPDATE SET
+            summary = excluded.summary,
+            key_points = excluded.key_points,
+            decisions = excluded.decisions,
+            action_items = excluded.action_items,
+            generated_at = excluded.generated_at
+    """, (
+        meeting_id,
+        analysis["summary"],
+        json.dumps(analysis["key_points"]),
+        json.dumps(analysis["decisions"]),
+        json.dumps(analysis["action_items"]),
+        generated_at
+    ))
+
+    connection.commit()
+    connection.close()
+
+
+def get_meeting_analysis(meeting_id):
+    connection = get_db_connection()
+
+    result = connection.execute("""
+        SELECT * FROM meeting_analysis
+        WHERE meeting_id = ?
+    """, (meeting_id,)).fetchone()
+
+    connection.close()
+
+    if not result:
+        return None
+
+    analysis = dict(result)
+
+    analysis["key_points"] = json.loads(analysis["key_points"])
+    analysis["decisions"] = json.loads(analysis["decisions"])
+    analysis["action_items"] = json.loads(analysis["action_items"])
+
+    return analysis
+
+def create_action_item(meeting_id, task, owner, deadline):
+
+    connection = get_db_connection()
+
+    task_id = str(uuid.uuid4())
+    current_time = datetime.now(timezone.utc).isoformat()
+
+    connection.execute("""
+        INSERT INTO action_items (
+            task_id,
+            meeting_id,
+            task,
+            owner,
+            deadline,
+            status,
+            created_at,
+            updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        task_id,
+        meeting_id,
+        task,
+        owner or "Not specified",
+        deadline,
+        "Pending",
+        current_time,
+        current_time
+    ))
+
+    connection.commit()
+    connection.close()
+
+    return task_id
+
+def get_action_items(meeting_id):
+
+    connection = get_db_connection()
+
+    items = connection.execute("""
+        SELECT * FROM action_items
+        WHERE meeting_id = ?
+        ORDER BY created_at DESC
+    """, (meeting_id,)).fetchall()
+
+    connection.close()
+
+    return [dict(item) for item in items]
+
+def update_action_item_status(task_id, status):
+
+    connection = get_db_connection()
+
+    cursor = connection.execute("""
+        UPDATE action_items
+        SET status = ?, updated_at = ?
+        WHERE task_id = ?
+    """, (
+        status,
+        datetime.now(timezone.utc).isoformat(),
+        task_id
+    ))
+
+    connection.commit()
+    updated = cursor.rowcount > 0
+    connection.close()
+
+    return updated

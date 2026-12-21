@@ -7,13 +7,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 from fastapi import Path as APIPath
 from datetime import datetime, timezone
+from ollama_service import analyze_meeting
+from pydantic import BaseModel
+from typing import Optional
+
+class ActionItemCreate(BaseModel):
+    task: str
+    owner: Optional[str] = None
+    deadline: Optional[str] = None
+
+
+class ActionItemStatusUpdate(BaseModel):
+    status: str
 
 from database import (
     init_db,
     create_meeting,
     update_meeting_transcript,
     get_meeting,
-    get_all_meetings
+    get_all_meetings,
+    save_meeting_analysis,
+    get_meeting_analysis,
+    create_action_item,
+    get_action_items,
+    update_action_item_status
 )
 
 # Create FastAPI application
@@ -146,13 +163,15 @@ async def upload_meeting(file: UploadFile = File(...)):
             file_path.unlink()
         raise
 
-    except Exception:
+    except Exception as error:
+        print("UPLOAD ERROR:", repr(error))
+
         if file_path.exists():
             file_path.unlink()
 
         raise HTTPException(
             status_code=500,
-            detail="Could not save meeting."
+            detail=f"Could not save meeting: {str(error)}"
         )
 
     finally:
@@ -333,3 +352,189 @@ def get_meeting_details(meeting_id: str):
         )
 
     return meeting
+
+
+@app.post("/api/meetings/analyze/{meeting_id}")
+def analyze_meeting_endpoint(meeting_id: str):
+
+    # 1. Retrieve meeting from database
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found."
+        )
+
+    # 2. Check whether transcript exists
+    transcript = meeting.get("transcript", "")
+
+    if not transcript or not transcript.strip():
+        raise HTTPException(
+            status_code=409,
+            detail="Meeting has not been transcribed yet."
+        )
+
+    try:
+        # 3. Send transcript to Ollama
+        analysis = analyze_meeting(transcript)
+
+        # 4. Validate the response structure
+        required_keys = {
+            "summary",
+            "key_points",
+            "decisions",
+            "action_items"
+        }
+
+        if not isinstance(analysis, dict) or not required_keys.issubset(analysis):
+            raise HTTPException(
+                status_code=502,
+                detail="AI returned an incomplete analysis."
+            )
+
+        # 5. Generate timestamp
+        generated_at = datetime.now(timezone.utc).isoformat()
+
+        # 6. Save analysis in SQLite
+        save_meeting_analysis(
+            meeting_id=meeting_id,
+            analysis=analysis,
+            generated_at=generated_at
+        )
+
+        # Save AI-generated action items into the action_items table
+        for item in analysis["action_items"]:
+
+            create_action_item(
+                meeting_id=meeting_id,
+                task=item["task"],
+                owner=item.get("owner", "Not specified"),
+                deadline=item.get("deadline")
+            )
+
+        # 7. Return results
+        return {
+            "message": "Meeting analyzed successfully!",
+            "meeting_id": meeting_id,
+            "analysis": analysis,
+            "generated_at": generated_at
+        }
+
+    except HTTPException:
+        raise
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+@app.get("/api/meetings/{meeting_id}/analysis")
+def get_meeting_analysis_endpoint(meeting_id: str):
+
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found."
+        )
+
+    analysis = get_meeting_analysis(meeting_id)
+
+    if not analysis:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting analysis not found."
+        )
+
+    return {
+        "meeting_id": meeting_id,
+        "analysis": analysis
+    }
+
+@app.post("/api/meetings/{meeting_id}/action-items")
+def create_action_item_endpoint(
+    meeting_id: str,
+    item: ActionItemCreate
+):
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found."
+        )
+
+    if not item.task.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Task cannot be empty."
+        )
+
+    task_id = create_action_item(
+        meeting_id=meeting_id,
+        task=item.task.strip(),
+        owner=item.owner,
+        deadline=item.deadline
+    )
+
+    return {
+        "message": "Action item created successfully!",
+        "task_id": task_id
+    }
+
+@app.get("/api/meetings/{meeting_id}/action-items")
+def get_action_items_endpoint(meeting_id: str):
+
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found."
+        )
+
+    items = get_action_items(meeting_id)
+
+    return {
+        "meeting_id": meeting_id,
+        "total_items": len(items),
+        "action_items": items
+    }
+
+@app.patch("/api/action-items/{task_id}/status")
+def update_action_item_status_endpoint(
+    task_id: str,
+    update: ActionItemStatusUpdate
+):
+
+    allowed_statuses = [
+        "Pending",
+        "In Progress",
+        "Completed"
+    ]
+
+    if update.status not in allowed_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid status."
+        )
+
+    updated = update_action_item_status(
+        task_id,
+        update.status
+    )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Action item not found."
+        )
+
+    return {
+        "message": "Action item status updated successfully!",
+        "task_id": task_id,
+        "status": update.status
+    }
