@@ -30,7 +30,9 @@ from database import (
     get_meeting_analysis,
     create_action_item,
     get_action_items,
-    update_action_item_status
+    get_all_action_items,
+    update_action_item_status,
+    delete_meeting
 )
 
 # Create FastAPI application
@@ -537,4 +539,52 @@ def update_action_item_status_endpoint(
         "message": "Action item status updated successfully!",
         "task_id": task_id,
         "status": update.status
+    }
+
+@app.get("/api/action-items")
+def get_all_action_items_endpoint():
+
+    items = get_all_action_items()
+
+    return {
+        "total_items": len(items),
+        "action_items": items
+    }
+
+
+import os
+
+@app.delete("/api/meetings/{meeting_id}")
+def delete_meeting_endpoint(meeting_id: str):
+    # Check whether the meeting exists
+    meeting = get_meeting(meeting_id)
+
+    if not meeting:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found"
+        )
+
+    # Get the uploaded file path
+    file_path = os.path.join(
+        "uploads",
+        meeting["stored_filename"]
+    )
+
+    # Delete database records
+    deleted = delete_meeting(meeting_id)
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="Meeting not found"
+        )
+
+    # Delete uploaded file if it exists
+    if os.path.exists(file_path):
+        os.remove(file_path)
+
+    return {
+        "message": "Meeting deleted successfully",
+        "meeting_id": meeting_id
     }

@@ -278,3 +278,50 @@ def update_action_item_status(task_id, status):
     connection.close()
 
     return updated
+
+def get_all_action_items():
+
+    connection = get_db_connection()
+
+    items = connection.execute("""
+        SELECT * FROM action_items
+        ORDER BY created_at DESC
+    """).fetchall()
+
+    connection.close()
+
+    return [dict(item) for item in items]
+
+    
+def delete_meeting(meeting_id):
+    connection = get_db_connection()
+
+    try:
+        # Delete tasks associated with this meeting
+        connection.execute(
+            "DELETE FROM action_items WHERE meeting_id = ?",
+            (meeting_id,)
+        )
+
+        # Delete the AI analysis
+        connection.execute(
+            "DELETE FROM meeting_analysis WHERE meeting_id = ?",
+            (meeting_id,)
+        )
+
+        # Delete the meeting record
+        cursor = connection.execute(
+            "DELETE FROM meetings WHERE id = ?",
+            (meeting_id,)
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

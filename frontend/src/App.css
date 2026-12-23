@@ -975,3 +975,37 @@ button:disabled{
         grid-template-columns: 1fr;
     }
 }
+
+.meeting-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.meeting-item .meeting-row {
+    flex: 1;
+    min-width: 0;
+}
+
+.delete-meeting-btn {
+    padding: 10px 14px;
+    border: 1px solid #f0caca;
+    background: #fff5f5;
+    color: #d14343;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: 0.2s;
+}
+
+.delete-meeting-btn:hover {
+    background: #ffe1e1;
+}
+
+@media (max-width: 550px) {
+    .meeting-item {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

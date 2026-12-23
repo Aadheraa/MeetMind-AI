@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import MyTasks from "./MyTasks";
 import {
   BrowserRouter,
   Routes,
@@ -166,7 +167,7 @@ function Dashboard() {
       <section className="welcome">
         <div>
           <span className="eyebrow">YOUR WORKSPACE</span>
-          <h1>{greeting}! 👋</h1>
+          <h1>{greeting}! </h1>
           <p>Turn your conversations into meaningful actions.</p>
         </div>
         <NavLink to="/upload" className="primary-btn">
@@ -279,7 +280,6 @@ function Dashboard() {
   );
 }
 
-
 function Meetings() {
   const [meetings, setMeetings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -315,6 +315,35 @@ function Meetings() {
   useEffect(() => {
     fetchMeetings();
   }, []);
+
+  const handleDelete = async (meetingId) => {
+      const confirmed = window.confirm(
+          "Are you sure you want to delete this meeting? Its transcript, analysis and tasks will also be deleted."
+      );
+
+      if (!confirmed) return;
+
+      try {
+          const response = await fetch(
+              `http://localhost:8000/api/meetings/${meetingId}`,
+              {
+                  method: "DELETE"
+              }
+          );
+
+          if (!response.ok) {
+              throw new Error("Failed to delete meeting.");
+          }
+
+          // Remove the deleted meeting from the UI
+          setMeetings(previous =>
+              previous.filter(meeting => meeting.id !== meetingId)
+          );
+
+      } catch (err) {
+          setError(err.message);
+      }
+  };
 
   const filteredMeetings = meetings
   .filter((meeting) =>
@@ -443,27 +472,42 @@ function Meetings() {
           <p>No matching meetings found.</p>
         )}
 
+      
       {!loading && !error && filteredMeetings.map((meeting) => (
-        <NavLink to={`/meetings/${meeting.id}`} className="meeting-row"key={meeting.id}>
-          <div className="meeting-icon">
-            {meeting.media_type === "video" ? "▶" : "▤"}
-          </div>
+          <div className="meeting-item" key={meeting.id}>
 
-          <div className="meeting-info">
-            <strong>{meeting.filename}</strong>
-            <small>
-              {formatDate(meeting.created_at)} ·{" "}
-              {meeting.media_type.toUpperCase()} ·{" "}
-              {formatFileSize(meeting.file_size)}
-            </small>
-          </div>
+              <NavLink
+                  to={`/meetings/${meeting.id}`}
+                  className="meeting-row"
+              >
+                  <div className="meeting-icon">
+                      {meeting.media_type === "video" ? "▶" : "▤"}
+                  </div>
 
-          <span className="status">
-            {meeting.status === "transcribed"
-              ? "Transcribed"
-              : "Uploaded"}
-          </span>
-        </NavLink>
+                  <div className="meeting-info">
+                      <strong>{meeting.filename}</strong>
+                      <small>
+                          {formatDate(meeting.created_at)} ·{" "}
+                          {meeting.media_type.toUpperCase()} ·{" "}
+                          {formatFileSize(meeting.file_size)}
+                      </small>
+                  </div>
+
+                  <span className="status">
+                      {meeting.status === "transcribed"
+                          ? "Transcribed"
+                          : "Uploaded"}
+                  </span>
+              </NavLink>
+
+              <button
+                  className="delete-meeting-btn"
+                  onClick={() => handleDelete(meeting.id)}
+              >
+                  🗑 Delete
+              </button>
+
+          </div>
       ))}
     </section>
   );
@@ -972,7 +1016,7 @@ function AppLayout() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/meetings" element={<Meetings />} />
             <Route path="/upload" element={<UploadMeeting />} />
-            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/tasks" element={<MyTasks />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/meetings/:meetingId" element={<MeetingDetails />}/>
