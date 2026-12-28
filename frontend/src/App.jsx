@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import MyTasks from "./MyTasks";
 import {
   BrowserRouter,
   Routes,
@@ -153,8 +152,41 @@ const getGreeting = () => {
 
 function Dashboard() {
   const [greeting, setGreeting] = useState(getGreeting());
+  const [meetings, setMeetings] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const [meetingResponse, taskResponse] = await Promise.all([
+        fetch("http://localhost:8000/api/meetings"),
+        fetch("http://localhost:8000/api/action-items")
+      ]);
+
+      if (!meetingResponse.ok || !taskResponse.ok) {
+        throw new Error("Failed to load dashboard data.");
+      }
+
+      const meetingData = await meetingResponse.json();
+      const taskData = await taskResponse.json();
+
+      setMeetings(meetingData.meetings || []);
+      setTasks(taskData.action_items || []);
+
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
+    fetchDashboardData();
+
     const interval = setInterval(() => {
       setGreeting(getGreeting());
     }, 60000);
@@ -162,71 +194,146 @@ function Dashboard() {
     return () => clearInterval(interval);
   }, []);
 
+  // Dynamic statistics
+  const totalMeetings = meetings.length;
+  const totalTasks = tasks.length;
+
+  const completedTasks = tasks.filter(
+    task => task.status === "Completed"
+  ).length;
+
+const totalDurationSeconds = meetings.reduce(
+    (total, meeting) =>
+        total + (Number(meeting.duration_seconds) || 0),
+    0
+);
+
+const totalMinutes = Math.floor(totalDurationSeconds / 60);
+
+const hours = Math.floor(totalMinutes / 60);
+const minutes = totalMinutes % 60;
+
+const formattedDuration =
+    hours > 0
+        ? `${hours} hr ${minutes} min`
+        : `${minutes} min`;
+
+  const pendingTasks = tasks.filter(
+    task => task.status === "Pending"
+  ).length;
+
+  const completionRate = totalTasks > 0
+    ? Math.round((completedTasks / totalTasks) * 100)
+    : 0;
+
+  const recentMeetings = [...meetings]
+    .sort((a, b) =>
+      new Date(b.created_at) - new Date(a.created_at)
+    )
+    .slice(0, 3);
+
+  const formatDate = (date) => {
+    return new Date(date).toLocaleDateString();
+  };
+
   return (
     <>
       <section className="welcome">
         <div>
           <span className="eyebrow">YOUR WORKSPACE</span>
-          <h1>{greeting}! </h1>
+          <h1>{greeting}!</h1>
           <p>Turn your conversations into meaningful actions.</p>
         </div>
+
         <NavLink to="/upload" className="primary-btn">
           + Upload meeting
         </NavLink>
       </section>
 
+      {error && <p className="error-message">{error}</p>}
+
       <section className="stats-grid">
+
         <StatCard
           icon="▤"
           label="Total Meetings"
-          value="12"
+          value={loading ? "..." : totalMeetings}
           note="Meetings in your workspace"
         />
+
         <StatCard
           icon="◷"
           label="Hours Recorded"
-          value="8.5"
-          note="Total meeting duration"
+          title="Hours Recorded"
+          value={formattedDuration}
+          subtitle="Total meeting duration"
         />
+
         <StatCard
           icon="☑"
           label="Action Items"
-          value="24"
+          value={loading ? "..." : totalTasks}
           note="Tasks extracted"
         />
+
         <StatCard
           icon="✓"
           label="Completed Tasks"
-          value="18"
-          note="75% completion rate"
+          value={loading ? "..." : completedTasks}
+          note={`${completionRate}% completion rate`}
         />
+
       </section>
 
       <section className="content-grid">
+
         <div className="panel meetings-panel">
+
           <div className="panel-heading">
             <div>
               <h3>Recent Meetings</h3>
               <p>Your latest meeting activity</p>
             </div>
+
             <NavLink to="/meetings" className="text-link">
               View all →
             </NavLink>
           </div>
 
-          {meetings.map((meeting, index) => (
-            <div className="meeting-row" key={meeting.title}>
-              <div className="meeting-icon">▤</div>
-              <div className="meeting-info">
-                <strong>{meeting.title}</strong>
-                <small>{meeting.date} · {meeting.duration}</small>
-              </div>
-              <span className="status">{meeting.status}</span>
-            </div>
-          ))}
+          {loading ? (
+            <p>Loading meetings...</p>
+          ) : recentMeetings.length === 0 ? (
+            <p>No meetings uploaded yet.</p>
+          ) : (
+            recentMeetings.map(meeting => (
+              <NavLink
+                to={`/meetings/${meeting.id}`}
+                className="meeting-row"
+                key={meeting.id}
+              >
+                <div className="meeting-icon">
+                  {meeting.media_type === "video" ? "▶" : "▤"}
+                </div>
+
+                <div className="meeting-info">
+                  <strong>{meeting.filename}</strong>
+                  <small>
+                    {formatDate(meeting.created_at)} ·{" "}
+                    {meeting.media_type.toUpperCase()}
+                  </small>
+                </div>
+
+                <span className="status">
+                  {meeting.status}
+                </span>
+              </NavLink>
+            ))
+          )}
+
         </div>
 
         <div className="panel">
+
           <div className="panel-heading">
             <div>
               <h3>Task Overview</h3>
@@ -234,21 +341,36 @@ function Dashboard() {
             </div>
           </div>
 
-          <div className="progress-circle">
+          <div
+            className="progress-circle"
+            style={{
+              background: `conic-gradient(#8b75d7 ${completionRate}%, #e7e4ed ${completionRate}% 100%)`
+            }}
+          >
             <div className="circle-inner">
-              <strong>75%</strong>
+              <strong>{completionRate}%</strong>
               <small>Completed</small>
             </div>
           </div>
 
           <div className="legend">
-            <span><i className="dot purple"></i> Completed</span>
-            <span><i className="dot grey"></i> Pending</span>
+            <span>
+              <i className="dot purple"></i>
+              Completed ({completedTasks})
+            </span>
+
+            <span>
+              <i className="dot grey"></i>
+              Pending ({pendingTasks})
+            </span>
           </div>
+
         </div>
+
       </section>
 
       <section className="panel activity-panel">
+
         <div className="panel-heading">
           <div>
             <h3>Quick Actions</h3>
@@ -257,6 +379,7 @@ function Dashboard() {
         </div>
 
         <div className="quick-grid">
+
           <NavLink to="/upload" className="quick-card">
             <span>↑</span>
             <strong>Upload a meeting</strong>
@@ -274,6 +397,7 @@ function Dashboard() {
             <strong>Manage tasks</strong>
             <small>Track your action items</small>
           </NavLink>
+
         </div>
       </section>
     </>
@@ -895,47 +1019,152 @@ function UploadMeeting() {
   );
 }
 
-function Tasks() {
-  const [tasks, setTasks] = useState(initialTasks);
+const API_URL = "http://localhost:8000";
 
-  function toggleTask(id) {
-    setTasks((previous) =>
-      previous.map((task) =>
-        task.id === id ? { ...task, done: !task.done } : task
-      )
+function MyTasks() {
+    const [tasks, setTasks] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [filter, setFilter] = useState("All");
+
+    async function fetchTasks() {
+        try {
+            setLoading(true);
+            const response = await fetch(`${API_URL}/api/action-items`);
+
+            if (!response.ok) {
+                throw new Error("Failed to fetch tasks");
+            }
+
+            const data = await response.json();
+            setTasks(data.action_items || []);
+            setError("");
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        fetchTasks();
+    }, []);
+
+    async function updateStatus(taskId, status) {
+        try {
+            const response = await fetch(
+                `${API_URL}/api/action-items/${taskId}/status`,
+                {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ status })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Could not update task status");
+            }
+
+            await fetchTasks();
+        } catch (err) {
+            setError(err.message);
+        }
+    }
+
+    async function deleteTask(taskId) {
+        const confirmed = window.confirm(
+            "Are you sure you want to delete this task?"
+        );
+
+        if (!confirmed) return;
+
+        try {
+            const response = await fetch(
+                `${API_URL}/api/action-items/${taskId}`,
+                { method: "DELETE" }
+            );
+
+            if (!response.ok) {
+                throw new Error("Could not delete task");
+            }
+
+            setTasks(previous =>
+                previous.filter(task => task.task_id !== taskId)
+            );
+        } catch (err) {
+            setError(err.message);
+        }
+    }
+
+    const filteredTasks = tasks.filter(task =>
+        filter === "All" || task.status === filter
     );
-  }
 
-  return (
-    <section className="panel page-panel">
-      <div className="panel-heading">
-        <div>
-          <h3>Action Items</h3>
-          <p>Track tasks extracted from your meetings</p>
-        </div>
-        <span className="status">
-          {tasks.filter((task) => task.done).length}/{tasks.length} completed
-        </span>
-      </div>
+    return (
+        <section className="panel page-panel">
+            <div className="panel-heading">
+                <div>
+                    <h3>Action Items</h3>
+                    <p>Track tasks extracted from your meetings</p>
+                </div>
 
-      {tasks.map((task) => (
-        <label className="task-row" key={task.id}>
-          <input
-            type="checkbox"
-            checked={task.done}
-            onChange={() => toggleTask(task.id)}
-          />
-          <span className={task.done ? "task-done" : ""}>
-            <strong>{task.title}</strong>
-            <small>{task.owner} · Due {task.due}</small>
-          </span>
-          <span className="task-state">
-            {task.done ? "Completed" : "Pending"}
-          </span>
-        </label>
-      ))}
-    </section>
-  );
+                <span className="status">
+                    {tasks.filter(task => task.status === "Completed").length}
+                    /{tasks.length} completed
+                </span>
+            </div>
+
+            <div className="task-filters">
+                {["All", "Pending", "In Progress", "Completed"].map(item => (
+                    <button
+                        key={item}
+                        onClick={() => setFilter(item)}
+                        className={filter === item ? "active" : ""}
+                    >
+                        {item}
+                    </button>
+                ))}
+            </div>
+
+            {loading && <p>Loading tasks...</p>}
+            {error && <p className="error-message">{error}</p>}
+
+            {!loading && filteredTasks.length === 0 && (
+                <p>No tasks found.</p>
+            )}
+
+            {!loading && filteredTasks.map(task => (
+                <div className="task-row" key={task.task_id}>
+                    <div className="task-details">
+                        <strong>{task.task}</strong>
+                        <small>
+                            {task.owner || "Not specified"} · Due{" "}
+                            {task.deadline || "Not specified"}
+                        </small>
+                    </div>
+
+                    <select
+                        value={task.status}
+                        onChange={e =>
+                            updateStatus(task.task_id, e.target.value)
+                        }
+                    >
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                    </select>
+
+                    <button
+                        className="delete-task-btn"
+                        onClick={() => deleteTask(task.task_id)}
+                        title="Delete task"
+                    >
+                        🗑️
+                    </button>
+                </div>
+            ))}
+        </section>
+    );
 }
 
 function Analytics() {

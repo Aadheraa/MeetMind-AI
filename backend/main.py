@@ -21,6 +21,7 @@ class ActionItemStatusUpdate(BaseModel):
     status: str
 
 from database import (
+    delete_action_item,
     init_db,
     create_meeting,
     update_meeting_transcript,
@@ -32,8 +33,34 @@ from database import (
     get_action_items,
     get_all_action_items,
     update_action_item_status,
+    update_action_item,
     delete_meeting
 )
+
+import subprocess
+import json
+
+def get_media_duration(file_path):
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "json",
+                file_path
+            ],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+
+        data = json.loads(result.stdout)
+        return float(data["format"]["duration"])
+
+    except Exception as e:
+        print(f"Could not extract media duration: {e}")
+        return 0.0
 
 # Create FastAPI application
 app = FastAPI(
@@ -140,6 +167,9 @@ async def upload_meeting(file: UploadFile = File(...)):
             else "audio"
         )
 
+        # Extract actual media duration
+        duration_seconds = get_media_duration(str(file_path))
+
         # Save meeting details in SQLite
         create_meeting(
             meeting_id=meeting_id,
@@ -147,6 +177,7 @@ async def upload_meeting(file: UploadFile = File(...)):
             stored_filename=stored_filename,
             media_type=media_type,
             file_size=total_size,
+            duration_seconds=duration_seconds,
             created_at=datetime.now(timezone.utc).isoformat()
         )
 
@@ -157,6 +188,7 @@ async def upload_meeting(file: UploadFile = File(...)):
             "stored_filename": stored_filename,
             "media_type": media_type,
             "file_size": total_size,
+            "duration_seconds": duration_seconds,
             "status": "uploaded"
         }
 
@@ -484,6 +516,55 @@ def create_action_item_endpoint(
 
     return {
         "message": "Action item created successfully!",
+        "task_id": task_id
+    }
+
+class ActionItemUpdate(BaseModel):
+    task: str
+    owner: Optional[str] = None
+    deadline: Optional[str] = None
+
+
+@app.put("/api/action-items/{task_id}")
+def edit_action_item(task_id: str, item: ActionItemUpdate):
+
+    if not item.task.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Task description cannot be empty."
+        )
+
+    updated = update_action_item(
+        task_id=task_id,
+        task=item.task,
+        owner=item.owner,
+        deadline=item.deadline
+    )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Action item not found."
+        )
+
+    return {
+        "message": "Action item updated successfully",
+        "task_id": task_id
+    }
+
+@app.delete("/api/action-items/{task_id}")
+def delete_action_item_endpoint(task_id: str):
+
+    deleted = delete_action_item(task_id)
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="Action item not found."
+        )
+
+    return {
+        "message": "Action item deleted successfully!",
         "task_id": task_id
     }
 

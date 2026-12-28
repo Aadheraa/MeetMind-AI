@@ -38,6 +38,18 @@ def init_db():
             created_at TEXT NOT NULL
         )
     """)
+
+    # Add duration_seconds column if it doesn't already exist
+    columns = connection.execute(
+        "PRAGMA table_info(meetings)"
+    ).fetchall()
+
+    column_names = [column[1] for column in columns]
+
+    if "duration_seconds" not in column_names:
+        connection.execute(
+            "ALTER TABLE meetings ADD COLUMN duration_seconds REAL DEFAULT 0"
+        )
     
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS meeting_analysis (
@@ -76,32 +88,37 @@ def create_meeting(
     stored_filename,
     media_type,
     file_size,
+    duration_seconds,
     created_at
 ):
     connection = get_db_connection()
 
-    connection.execute("""
-        INSERT INTO meetings (
-            id,
+    try:
+        connection.execute("""
+            INSERT INTO meetings (
+                id,
+                filename,
+                stored_filename,
+                media_type,
+                file_size,
+                duration_seconds,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            meeting_id,
             filename,
             stored_filename,
             media_type,
             file_size,
+            duration_seconds,
             created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (
-        meeting_id,
-        filename,
-        stored_filename,
-        media_type,
-        file_size,
-        created_at
-    ))
+        ))
 
-    connection.commit()
-    connection.close()
+        connection.commit()
 
+    finally:
+        connection.close()
 
 # Save the generated transcript
 def update_meeting_transcript(
@@ -279,6 +296,25 @@ def update_action_item_status(task_id, status):
 
     return updated
 
+def delete_action_item(task_id):
+
+    connection = get_db_connection()
+
+    try:
+        cursor = connection.execute("""
+            DELETE FROM action_items
+            WHERE task_id = ?
+        """, (task_id,))
+
+        connection.commit()
+
+        deleted = cursor.rowcount > 0
+
+        return deleted
+
+    finally:
+        connection.close()
+
 def get_all_action_items():
 
     connection = get_db_connection()
@@ -314,6 +350,37 @@ def delete_meeting(meeting_id):
             "DELETE FROM meetings WHERE id = ?",
             (meeting_id,)
         )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+def update_action_item(task_id, task, owner, deadline):
+    connection = get_db_connection()
+
+    try:
+        cursor = connection.execute("""
+            UPDATE action_items
+            SET task = ?,
+                owner = ?,
+                deadline = ?,
+                updated_at = ?
+            WHERE task_id = ?
+        """, (
+            task.strip(),
+            owner or "Not specified",
+            deadline,
+            datetime.now(timezone.utc).isoformat(),
+            task_id
+        ))
 
         connection.commit()
 
